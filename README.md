@@ -57,46 +57,59 @@ The endpoint answers `initialize` and `tools/list` without a key. Tool calls tha
 
 ## Supported bookmakers and regions
 
-45 bookmakers. Bookmaker keys are the values you pass as `bookmaker`, `from_bookmaker`, and target parameters.
+51 bookmakers. Bookmaker keys are the values you pass as `bookmaker`, `from_bookmaker`, and target parameters. `mbc_list_bookmakers` returns the live list.
 
-Nigeria and international (these 29 are also the default conversion targets):
+Default conversion targets (35; a code converts to the other 34):
 
 | Key | Bookmaker |
 |---|---|
-| `onexbet` | 1xBet (Nigeria) |
-| `onexbet_global` | 1xBet Global |
-| `afropari_ng` | Afropari (Nigeria) |
+| `accessbet` | Accessbet |
+| `onexbet` | 1xBet |
+| `afropari_ng` | Afropari |
 | `afropari_global` | Afropari Global |
+| `bangbet` | BangBet |
 | `bet9ja` | Bet9ja |
 | `22bet` | 22Bet |
 | `betjam` | BetJam |
 | `betking` | BetKing |
+| `betpawa` | Betpawa |
 | `betway` | Betway |
 | `betwinner` | Betwinner |
 | `1xbit` | 1xBit |
 | `dbbet` | DBbet |
+| `easybet` | Easybet |
+| `fansport` | FanSport |
 | `fastpari` | Fastpari |
 | `football.com` | Football.com |
 | `goldpari` | Goldpari |
 | `helabet` | Helabet |
 | `linebet` | Linebet |
+| `livescore` | LiveScore Bet |
 | `luckypari` | Luckypari |
 | `megapari` | Megapari |
 | `melbet` | Melbet |
 | `msport` | MSport |
+| `onexbet_global` | 1xBet Global |
 | `paripesa` | Paripesa |
 | `paripulse` | Paripulse |
 | `planbet` | Planbet |
-| `sportybet` | SportyBet (Nigeria) |
+| `spade` | Spade |
+| `sportybet` | SportyBet |
 | `888starz` | 888starz |
 | `winwinbet` | WinwinBet |
 | `xparibet` | Xparibet |
-| `fansport` | FanSport |
 
-Regional variants (full view, split, merge, and conversion support):
+Regional variants (full view, split, merge, and conversion support; named in `targets` to convert to them):
 
 | Key | Bookmaker |
 |---|---|
+| `betway_gh` | Betway Ghana |
+| `betway_tz` | Betway Tanzania |
+| `betway_zm` | Betway Zambia |
+| `betway_mw` | Betway Malawi |
+| `betway_mz` | Betway Mozambique |
+| `betway_bw` | Betway Botswana |
+| `msport_gh` | MSport Ghana |
 | `onexbet_gh` | 1xBet Ghana |
 | `onexbet_ke` | 1xBet Kenya |
 | `onexbet_tz` | 1xBet Tanzania |
@@ -105,13 +118,6 @@ Regional variants (full view, split, merge, and conversion support):
 | `sportybet_ke` | SportyBet Kenya |
 | `sportybet_za` | SportyBet South Africa |
 | `sportybet_tz` | SportyBet Tanzania |
-| `betway_gh` | Betway Ghana |
-| `betway_tz` | Betway Tanzania |
-| `betway_zm` | Betway Zambia |
-| `betway_mw` | Betway Malawi |
-| `betway_mz` | Betway Mozambique |
-| `betway_bw` | Betway Botswana |
-| `msport_gh` | MSport Ghana |
 
 Source-only bookmaker (you can view its codes and convert FROM it; you cannot convert TO it or book on it):
 
@@ -124,17 +130,17 @@ Notes:
 - Live tracking works only on SportyBet (Nigeria and regional variants), Football.com, and Betway (Nigeria and regional variants).
 - Aliases are accepted in place of keys (for example `1xng` for `onexbet`). Call `mbc_list_bookmakers` for the live list of keys, aliases, and capability flags.
 
-## Included Tools (16)
+## Included Tools (21)
 
 Required parameters are marked with `*`.
 
-- `mbc_list_bookmakers`: List all 45 bookmakers, canonical keys, aliases, and capability flags (0 credits). Parameters: none.
+- `mbc_list_bookmakers`: List every bookmaker, canonical keys, aliases, and capability flags (0 credits). Parameters: none.
 - `mbc_list_markets`: List canonical markets and valid outcomes (0 credits). Names only; a bookmaker may list only some of them. Parameters: none.
 - `mbc_get_usage`: Check plan, `charge_order`, API credits, regular daily credits, and rate limits (0 credits). Parameters: none.
 - `mbc_view_slip`: Inspect a slip's games, markets, odds, scores, and kickoff times (1 credit after success). Parameters: `code*` (string), `bookmaker*` (string).
 - `mbc_view_slip_image`: Render a branded PNG slip image as MCP `ImageContent` (2 credits after success). Parameters: `code*`, `bookmaker*`.
 - `mbc_convert_code`: Convert 1 code to 1 to 6 target bookmakers (2 credits per successful target; failed targets refunded). Parameters: `code*`, `from_bookmaker*`, `to_bookmakers*` (array of bookmaker keys).
-- `mbc_convert_to_all`: Convert 1 code to all 29 default target bookmakers at once, or to a custom subset (2 credits per successful target). Parameters: `code*`, `from_bookmaker*`, `targets` (array, optional), `include_card` (boolean, optional).
+- `mbc_convert_to_all`: Convert 1 code to every default target bookmaker at once, or to a custom subset (2 credits per successful target). Parameters: `code*`, `from_bookmaker*`, `targets` (array, optional), `include_card` (boolean, optional).
 - `mbc_bulk_convert`: Bulk convert 2 to 4 source codes across selected or all bookmakers (2 credits per successful pair). Parameters: `codes*` (array), `targets` (array, optional), `include_card` (boolean, optional).
 - `mbc_split_code`: Split 1 code into 2 to 20 codes on the same bookmaker (2 credits plus 1 per extra created code). Parameters: `code*`, `bookmaker*`, `method` (`equal`, `by_batches`, `target_odds`, or `custom`), `order` (`mixed` or `by_start_time`), `count` (integer, for `equal` and `by_batches`), `target_odds` (number, for `target_odds`), `counts` (array of integers, for `custom`).
 - `mbc_merge_codes`: Merge 2 to 30 `(bookmaker, code)` pairs into 1 deduplicated code. Pricing: 2 credits cover the first code (one already on the target bookmaker if any); each other code adds 1 credit if it is on the target bookmaker or 2 if it is from a different bookmaker; refunded if no code is created. Parameters: `pairs*` (array of `{bookmaker, code}` objects), `target` (bookmaker key, optional).
@@ -142,8 +148,13 @@ Required parameters are marked with `*`.
 - `mbc_get_event_markets`: List market names, then fetch one or more markets or a filtered view with live odds (1 work unit per call against the daily cap; costs 0 credits). Parameters: `bookmaker*`, `event_id*`, `view` (`canonical` or `all`), `market` (name or substring), `q` (substring), `names_only` (boolean). A bare `view=all` is rejected; call `names_only=true` first. Repeat `market=` to read several names in one call; the response lists the missing names in `not_found`.
 - `mbc_resolve_picks`: Validate 1 to 50 games into a 10-minute `plan_id` (1 work unit per pick against the daily cap; costs 0 credits). Parameters: `bookmaker*`, `picks*` (array of game objects; each pick carries `event_id` plus either `key` from `mbc_get_event_markets` or a canonical `market` and `outcome`, and optional line or odds), `strict` (boolean, optional), `accept_odds_change` (boolean, optional).
 - `mbc_book_code`: Mint a verified booking code on 1 to 6 targets from a `plan_id` or direct `picks` (2 credits per code created). Parameters: `plan_id` (from `mbc_resolve_picks`) or `picks`, plus `bookmaker` (the brand that minted a key, needed for cross-family fan-out; include team names when the target event_id differs) or `to` (targets), `strict` and `accept_odds_change` (optional).
-- `mbc_manage_tracking`: Start (1 credit), inspect, list, or stop live match tracking on SportyBet, Football.com, and Betway. Parameters: `action*` (`start`, `get`, `list`, or `stop`), `code` and `bookmaker` (for `start`), `track_id` (for `get` and `stop`), `mode` (`ticket` or `game`, for `start`), `label`, `webhook_url`, `status` (optional).
-- `mbc_manage_jobs_and_history`: Create, poll, or cancel async jobs (bulk jobs need a Developer, Scale, or Business plan), or query conversion and book history (reads cost 0 credits). Parameters: `action*`, `job_payload` (object, for job creation), `job_id`, `row_id`, `limit`, `offset`, `status`, `bookmaker`, `target` (optional filters).
+- `mbc_start_tracking`: Start live match tracking on SportyBet, Football.com, or Betway (1 credit). Parameters: `code*`, `bookmaker` (default `sportybet`), `mode` (`ticket` or `game`), `label`, `webhook_url` (optional).
+- `mbc_get_tracking`: Read one track by `track_id`, or list your tracks (0 credits). Parameters: `track_id`, `status` (optional).
+- `mbc_stop_tracking`: Stop a live track (0 credits). Parameters: `track_id*`.
+- `mbc_create_job`: Create an async job for more than 6 targets or up to 20 source codes (needs a Developer, Scale, or Business plan; credits per item). Parameters: `job_payload*` (object with `kind`: `convert`, `split`, `merge`, or `book`).
+- `mbc_get_jobs`: Read one job by `job_id`, or list your jobs (0 credits). Parameters: `job_id`, `limit`, `offset`, `status` (optional).
+- `mbc_cancel_job`: Cancel a queued or running job (0 credits). Parameters: `job_id*`.
+- `mbc_get_history`: Read conversion history (`kind=conversions`) or booked slips (`kind=books`), one row by `row_id` or a list (0 credits). Parameters: `kind`, `row_id`, `limit`, `offset`, `status`, `bookmaker`, `target` (optional).
 
 ### Examples
 

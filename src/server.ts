@@ -5,7 +5,7 @@ import {
   MCP_TOOLS,
 } from "./catalog.js";
 
-export const VERSION = "1.0.2";
+export const VERSION = "2.0.0";
 export const BASE_URL = "https://api.managebetcodes.app/v1";
 export const SERVER_NAME = "managebetcodes-mcp";
 
@@ -477,96 +477,85 @@ export class McpServer {
         );
       }
 
-      if (name === "mbc_manage_tracking") {
-        const action = String(args["action"] ?? "");
-        if (action === "start") {
-          const data = await this.apiRequest("POST", "/track", {
-            body: compact({
-              code: args["code"],
-              bookmaker: args["bookmaker"] ?? "sportybet",
-              mode: args["mode"] ?? "ticket",
-              label: args["label"],
-              webhook_url: args["webhook_url"],
-            }),
-          });
-          return okToolResult(`Started tracking ${data?.id}.`, data);
-        }
-        if (action === "get") {
-          const id = encodeURIComponent(String(args["track_id"] ?? ""));
-          const data = await this.apiRequest("GET", `/track/${id}`);
-          return okToolResult(`Track ${data?.id} (${data?.status}).`, data);
-        }
-        if (action === "stop") {
-          const id = encodeURIComponent(String(args["track_id"] ?? ""));
-          const data = await this.apiRequest("DELETE", `/track/${id}`);
-          return okToolResult(`Stopped track ${id}.`, data);
-        }
-        if (action === "list") {
-          const data = await this.apiRequest("GET", "/tracks", {
-            query: { status: args["status"] },
-          });
-          return okToolResult(`Listed ${data?.count ?? 0} tracks.`, data);
-        }
-        return errorToolResult("invalid_request", `Unknown tracking action: ${action}`);
+      if (name === "mbc_start_tracking") {
+        const data = await this.apiRequest("POST", "/track", {
+          body: compact({
+            code: args["code"],
+            bookmaker: args["bookmaker"] ?? "sportybet",
+            mode: args["mode"] ?? "ticket",
+            label: args["label"],
+            webhook_url: args["webhook_url"],
+          }),
+        });
+        return okToolResult(`Started tracking ${data?.id}.`, data);
       }
 
-      if (name === "mbc_manage_jobs_and_history") {
-        const action = String(args["action"] ?? "");
-        if (action === "create_job") {
-          const data = await this.apiRequest("POST", "/jobs", {
-            body: (args["job_payload"] as Record<string, unknown>) ?? {},
-          });
-          return okToolResult(`Created job ${data?.id}.`, data);
+      if (name === "mbc_get_tracking") {
+        const trackId = String(args["track_id"] ?? "");
+        if (trackId) {
+          const data = await this.apiRequest("GET", `/track/${encodeURIComponent(trackId)}`);
+          return okToolResult(`Track ${data?.id} (${data?.status}).`, data);
         }
-        if (action === "get_job") {
-          const id = encodeURIComponent(String(args["job_id"] ?? ""));
-          const data = await this.apiRequest("GET", `/jobs/${id}`);
+        const data = await this.apiRequest("GET", "/tracks", {
+          query: { status: args["status"] },
+        });
+        return okToolResult(`Listed ${data?.count ?? 0} tracks.`, data);
+      }
+
+      if (name === "mbc_stop_tracking") {
+        const id = encodeURIComponent(String(args["track_id"] ?? ""));
+        const data = await this.apiRequest("DELETE", `/track/${id}`);
+        return okToolResult(`Stopped track ${id}.`, data);
+      }
+
+      if (name === "mbc_create_job") {
+        const data = await this.apiRequest("POST", "/jobs", {
+          body: (args["job_payload"] as Record<string, unknown>) ?? {},
+        });
+        return okToolResult(`Created job ${data?.id}.`, data);
+      }
+
+      if (name === "mbc_get_jobs") {
+        const jobId = String(args["job_id"] ?? "");
+        if (jobId) {
+          const data = await this.apiRequest("GET", `/jobs/${encodeURIComponent(jobId)}`);
           return okToolResult(`Job ${data?.id} (${data?.status}).`, data);
         }
-        if (action === "list_jobs") {
-          const data = await this.apiRequest("GET", "/jobs", {
-            query: {
-              limit: args["limit"],
-              offset: args["offset"],
-              status: args["status"],
-            },
-          });
-          return okToolResult(`Listed ${(data?.items ?? []).length} jobs.`, data);
+        const data = await this.apiRequest("GET", "/jobs", {
+          query: { limit: args["limit"], offset: args["offset"], status: args["status"] },
+        });
+        return okToolResult(`Listed ${(data?.items ?? []).length} jobs.`, data);
+      }
+
+      if (name === "mbc_cancel_job") {
+        const id = encodeURIComponent(String(args["job_id"] ?? ""));
+        const data = await this.apiRequest("DELETE", `/jobs/${id}`);
+        return okToolResult(`Cancelled job ${id}.`, data);
+      }
+
+      if (name === "mbc_get_history") {
+        const kind = String(args["kind"] ?? "conversions");
+        if (kind !== "conversions" && kind !== "books") {
+          return errorToolResult("invalid_request", "kind must be 'conversions' or 'books'.");
         }
-        if (action === "cancel_job") {
-          const id = encodeURIComponent(String(args["job_id"] ?? ""));
-          const data = await this.apiRequest("DELETE", `/jobs/${id}`);
-          return okToolResult(`Cancelled job ${id}.`, data);
+        const rowId = String(args["row_id"] ?? "");
+        const base = kind === "books" ? "/books" : "/history";
+        if (rowId) {
+          const data = await this.apiRequest("GET", `${base}/${encodeURIComponent(rowId)}`);
+          return okToolResult(`Loaded ${kind === "books" ? "book" : "history row"} ${data?.id}.`, data);
         }
-        if (action === "list_history") {
-          const data = await this.apiRequest("GET", "/history", {
-            query: {
-              limit: args["limit"],
-              offset: args["offset"],
-              bookmaker: args["bookmaker"],
-              target: args["target"],
-              status: args["status"],
-            },
-          });
-          return okToolResult(`Listed ${(data?.items ?? []).length} history rows.`, data);
-        }
-        if (action === "get_history") {
-          const id = encodeURIComponent(String(args["row_id"] ?? ""));
-          const data = await this.apiRequest("GET", `/history/${id}`);
-          return okToolResult(`Loaded history row ${data?.id}.`, data);
-        }
-        if (action === "list_books") {
-          const data = await this.apiRequest("GET", "/books", {
-            query: { limit: args["limit"], offset: args["offset"] },
-          });
-          return okToolResult(`Listed ${(data?.items ?? []).length} books.`, data);
-        }
-        if (action === "get_book") {
-          const id = encodeURIComponent(String(args["row_id"] ?? ""));
-          const data = await this.apiRequest("GET", `/books/${id}`);
-          return okToolResult(`Loaded book ${data?.id}.`, data);
-        }
-        return errorToolResult("invalid_request", `Unknown action: ${action}`);
+        const query =
+          kind === "books"
+            ? { limit: args["limit"], offset: args["offset"] }
+            : {
+                limit: args["limit"],
+                offset: args["offset"],
+                bookmaker: args["bookmaker"],
+                target: args["target"],
+                status: args["status"],
+              };
+        const data = await this.apiRequest("GET", base, { query });
+        return okToolResult(`Listed ${(data?.items ?? []).length} ${kind === "books" ? "books" : "history rows"}.`, data);
       }
 
       return errorToolResult("invalid_request", `Unknown tool: ${name}`);

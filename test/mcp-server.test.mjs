@@ -64,7 +64,7 @@ test("initialize, tools/list, resources/list, and prompts/list work and enforce 
     id: 2,
     method: "tools/list",
   });
-  assert.equal(tools.result.tools.length, 16);
+  assert.equal(tools.result.tools.length, 21);
   for (const t of MCP_TOOLS) {
     assert.equal(t.description.toLowerCase().includes("legs"), false, t.name);
   }
@@ -161,7 +161,7 @@ test("tools/call maps split, convert_to_all, bulk_convert, and image view to /v1
       arguments: {
         codes: [
           { code: "7B9A2F", from_bookmaker: "sportybet" },
-          { code: "B9JA12", from_bookmaker: "bet9ja" },
+          { code: "5B9JA12", from_bookmaker: "bet9ja" },
         ],
         targets: ["1xng"],
       },
