@@ -112,8 +112,8 @@
     },
     {
       "uri": "mbc://account/usage",
-      "name": "Caller Plan, Credits & Rate Limits",
-      "description": "Current API credit balance, regular daily credit balance, charge_order, and active limits.",
+      "name": "Caller Account, Plan & Charges",
+      "description": "The authorized account, plan, current key, API credits, regular credits (5 lifetime on Free, daily on paid plans), paginated recent charges, and active limits.",
       "mimeType": "application/json"
     }
   ],
@@ -184,16 +184,54 @@
     },
     {
       "name": "mbc_get_usage",
-      "title": "Check API Plan, Credits & Rate Limits",
-      "description": "Read the caller's active plan, key charge_order, API credits (monthly plan plus never-expiring packs), regular daily credits, rate limit windows, and active jobs and tracks. Costs 0 credits.",
+      "title": "Check Account, Plan, Credits & Recent Charges",
+      "description": "Read the caller's account, plan, current key, and charge_order, API credits (monthly plan plus never-expiring packs), regular credits (5 lifetime on Free, daily on paid tiers), paginated recent charges, rate limit windows, daily spend, and active jobs and tracks. Costs 0 credits. recent_charges is paginated: pass charges_limit (1-100) and charges_offset, and use next_offset to fetch the next page.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "charges_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Recent charge rows per page. Default 20, maximum 100."
+          },
+          "charges_offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Row offset into recent charges. Default 0."
+          }
+        },
         "required": []
       },
       "outputSchema": {
         "type": "object",
         "properties": {
+          "account": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email_masked": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
           "charge_order": {
             "type": "string"
           },
@@ -204,9 +242,68 @@
             "type": "object"
           },
           "regular_credits": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "string",
+                "enum": [
+                  "lifetime",
+                  "daily"
+                ]
+              },
+              "used": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "remaining": {
+                "type": "integer"
+              },
+              "resets_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "recent_charges": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "next_offset": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
           },
           "rate_limits": {
+            "type": "object"
+          },
+          "daily": {
+            "type": "array"
+          },
+          "keys": {
+            "type": "array"
+          },
+          "jobs": {
+            "type": "object"
+          },
+          "tracks": {
             "type": "object"
           }
         }
@@ -1684,7 +1781,7 @@
     {
       "name": "mbc_report_issue",
       "title": "Report a Problem or Feature Request",
-      "description": "Report a wrong or missing result, or a capability the caller needed. Costs 0 credits.\n\nUse when a call succeeds but the answer is wrong: dropped games, a missing market, a wrong fixture, a code that will not convert. Use kind \"idea\" when the API cannot do what the caller asked; use their words.\n\nDo not report invalid input, unsupported bookmaker or market, auth, quota, or a retryable failure. Include request_id, code, bookmaker, and expected versus actual. Never include keys or tokens.",
+      "description": "Report a wrong or missing result, or a capability the caller needed. Costs 0 credits.\n\nUse when a call succeeds but the answer is wrong: dropped games, a missing market, a wrong fixture, a code that will not convert. Also use when the output is ambiguous or missing information the user needs. Use kind \"idea\" when the API cannot do what the caller asked; use their words.\n\nDo not report invalid input, unsupported bookmaker or market, auth, quota, or a retryable failure. Include request_id, code, bookmaker, and expected versus actual. Never include keys or tokens.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1759,5 +1856,5 @@
       }
     }
   ],
-  "version": "2.1.0"
+  "version": "2.1.1"
 }

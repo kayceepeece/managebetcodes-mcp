@@ -55,6 +55,8 @@ If your MCP host supports remote HTTP servers, no local package is required. The
 
 The endpoint answers `initialize` and `tools/list` without a key. Tool calls that spend credits need the header above.
 
+Add an `Idempotency-Key` header to a `tools/call` when you want retry safety. It is optional on every tool, including code-minting and bankroll writes: without it the call runs normally. The claim row is your API key plus the `Idempotency-Key` header. The tool name and a hash of canonical arguments are the mismatch check, so the same arguments under a different key do not replay each other. A matched retry replays the first JSON-RPC result for 24 hours; a reused key with different arguments returns `409 idempotency_conflict`. Use a fresh key for each new call. The stdio package generates one key per call for you.
+
 ## Supported bookmakers and regions
 
 51 bookmakers. Bookmaker keys are the values you pass as `bookmaker`, `from_bookmaker`, and target parameters. `mbc_list_bookmakers` returns the live list.
@@ -136,7 +138,7 @@ Required parameters are marked with `*`.
 
 - `mbc_list_bookmakers`: List every bookmaker, canonical keys, aliases, and capability flags (0 credits). Parameters: none.
 - `mbc_list_markets`: List canonical markets and valid outcomes (0 credits). Names only; a bookmaker may list only some of them. Parameters: none.
-- `mbc_get_usage`: Check plan, `charge_order`, API credits, regular daily credits, and rate limits (0 credits). Parameters: none.
+- `mbc_get_usage`: Read the authorized account, plan, `charge_order`, the calling key, API credits, regular credits (`period`: `lifetime` with 5 credits on Free or `daily` on paid tiers), paginated `recent_charges`, rate limits, and active jobs/tracks (0 credits). Parameters: `charges_limit` (1-100, default 20), `charges_offset` (default 0). `next_offset` fetches the next page.
 - `mbc_view_slip`: Inspect a slip's games, markets, odds, scores, and kickoff times (1 credit after success). Parameters: `code*` (string), `bookmaker*` (string).
 - `mbc_view_slip_image`: Render a branded PNG slip image as MCP `ImageContent` (2 credits after success). Parameters: `code*`, `bookmaker*`.
 - `mbc_convert_code`: Convert 1 code to 1 to 6 target bookmakers (2 credits per successful target; failed targets refunded). Parameters: `code*`, `from_bookmaker*`, `to_bookmakers*` (array of bookmaker keys).

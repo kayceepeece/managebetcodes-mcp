@@ -53,8 +53,8 @@ export const MCP_RESOURCES: readonly McpResourceDefinition[] = [
   },
   {
     uri: "mbc://account/usage",
-    name: "Caller Plan, Credits & Rate Limits",
-    description: "Current API credit balance, regular daily credit balance, charge_order, and active limits.",
+    name: "Caller Account, Plan & Charges",
+    description: "The authorized account, plan, current key, API credits, regular credits (5 lifetime on Free, daily on paid plans), paginated recent charges, and active limits.",
     mimeType: "application/json",
   },
 ];

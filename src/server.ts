@@ -5,7 +5,7 @@ import {
   MCP_TOOLS,
 } from "./catalog.js";
 
-export const VERSION = "2.1.0";
+export const VERSION = "2.1.1";
 export const BASE_URL = "https://api.managebetcodes.app/v1";
 export const SERVER_NAME = "managebetcodes-mcp";
 
@@ -297,9 +297,34 @@ export class McpServer {
       }
 
       if (name === "mbc_get_usage") {
-        const data = await this.apiRequest("GET", "/usage");
+        const data = await this.apiRequest("GET", "/usage", {
+          query: {
+            charges_limit: args["charges_limit"],
+            charges_offset: args["charges_offset"],
+          },
+        });
+        const account = data?.account ?? {};
+        const label = account.email_masked
+          ? `${account.name ?? account.id} (${account.email_masked})`
+          : account.name ?? account.id ?? "Unknown account";
+        const current = Array.isArray(data?.keys)
+          ? data.keys.find((key: any) => key.current)
+          : undefined;
+        const regular = data?.regular_credits ?? {};
+        let regularText: string;
+        if (!regular.period) {
+          regularText = `${regular.used ?? 0} of ${regular.limit ?? 0} credits used (${regular.remaining ?? 0} left)`;
+        } else {
+          const reset =
+            regular.period === "lifetime"
+              ? "no reset"
+              : regular.resets_at
+                ? `resets ${regular.resets_at}`
+                : "reset time unavailable";
+          regularText = `${regular.used ?? 0} of ${regular.limit ?? 0} ${regular.period} credits used (${regular.remaining ?? 0} left; ${reset})`;
+        }
         return okToolResult(
-          `Plan: ${data?.plan?.name ?? "Unknown"} (${data?.charge_order ?? "api_first"}) · API credits remaining: ${data?.api_credits?.total_remaining ?? 0}.`,
+          `Account: ${label} · Key: ${current?.name ?? current?.prefix ?? "unknown key"} · Plan: ${data?.plan?.name ?? "Unknown"}. Regular credits: ${regularText}. API credits: ${data?.api_credits?.total_remaining ?? 0}.`,
           data,
         );
       }

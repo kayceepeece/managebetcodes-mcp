@@ -246,3 +246,114 @@ test("tools/call posts feedback and reports zero credits", async (t) => {
     tool: "mbc_merge_codes",
   });
 });
+
+test("mbc_get_usage summarises free lifetime credits without a reset", async (t) => {
+  const api = await createMockApi((req) => {
+    if (req.url?.startsWith("/v1/usage")) {
+      return {
+        json: {
+          account: {
+            id: "ba_1",
+            name: "Test User",
+            email_masked: "t***@example.com",
+          },
+          plan: { name: "Free" },
+          regular_credits: {
+            period: "lifetime",
+            used: 0,
+            limit: 5,
+            remaining: 5,
+            resets_at: null,
+          },
+          api_credits: { total_remaining: 0 },
+          keys: [{ id: "key_1", name: "MCP (OAuth)", current: true }],
+        },
+      };
+    }
+    return { status: 200, json: {} };
+  });
+  t.after(() => api.close());
+
+  const mcp = new McpServer({ apiKey: "mbc_live_test", baseUrl: api.baseUrl });
+  const res = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 31,
+    method: "tools/call",
+    params: { name: "mbc_get_usage", arguments: {} },
+  });
+
+  assert.equal(res.result.isError, false);
+  const text = res.result.content[0].text;
+  const summary = text.split("\n\n```json")[0];
+  assert.match(summary, /0 of 5 lifetime credits used \(5 left; no reset\)/);
+  assert.equal(summary.includes("daily"), false);
+});
+
+test("mbc_get_usage omits the period and reset when period is absent", async (t) => {
+  const api = await createMockApi((req) => {
+    if (req.url?.startsWith("/v1/usage")) {
+      return {
+        json: {
+          account: { id: "ba_1", name: "Test User", email_masked: null },
+          plan: { name: "Free" },
+          regular_credits: { used: 2, limit: 10, remaining: 8 },
+          api_credits: { total_remaining: 0 },
+          keys: [{ id: "key_1", name: "MCP (OAuth)", current: true }],
+        },
+      };
+    }
+    return { status: 200, json: {} };
+  });
+  t.after(() => api.close());
+
+  const mcp = new McpServer({ apiKey: "mbc_live_test", baseUrl: api.baseUrl });
+  const res = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 32,
+    method: "tools/call",
+    params: { name: "mbc_get_usage", arguments: {} },
+  });
+
+  const summary = res.result.content[0].text.split("\n\n```json")[0];
+  assert.match(summary, /2 of 10 credits used \(8 left\)/);
+  assert.equal(summary.includes("daily"), false);
+  assert.equal(summary.includes("lifetime"), false);
+  assert.equal(summary.includes("reset"), false);
+});
+
+test("mbc_get_usage says reset time unavailable for a daily payload without a reset", async (t) => {
+  const api = await createMockApi((req) => {
+    if (req.url?.startsWith("/v1/usage")) {
+      return {
+        json: {
+          account: { id: "ba_1", name: "Test User", email_masked: null },
+          plan: { name: "Starter" },
+          regular_credits: {
+            period: "daily",
+            used: 3,
+            limit: 28,
+            remaining: 25,
+          },
+          api_credits: { total_remaining: 0 },
+          keys: [{ id: "key_1", name: "MCP (OAuth)", current: true }],
+        },
+      };
+    }
+    return { status: 200, json: {} };
+  });
+  t.after(() => api.close());
+
+  const mcp = new McpServer({ apiKey: "mbc_live_test", baseUrl: api.baseUrl });
+  const res = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 33,
+    method: "tools/call",
+    params: { name: "mbc_get_usage", arguments: {} },
+  });
+
+  const summary = res.result.content[0].text.split("\n\n```json")[0];
+  assert.match(
+    summary,
+    /3 of 28 daily credits used \(25 left; reset time unavailable\)/,
+  );
+});
