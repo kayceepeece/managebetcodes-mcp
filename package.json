@@ -1,6 +1,6 @@
 {
   "name": "@managebetcodes/mcp",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Official Model Context Protocol (MCP) server for Manage Bet Codes API v1",
   "license": "MIT",
   "author": "Manage Bet Codes",

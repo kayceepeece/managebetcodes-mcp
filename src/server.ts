@@ -5,7 +5,7 @@ import {
   MCP_TOOLS,
 } from "./catalog.js";
 
-export const VERSION = "2.0.0";
+export const VERSION = "2.1.0";
 export const BASE_URL = "https://api.managebetcodes.app/v1";
 export const SERVER_NAME = "managebetcodes-mcp";
 
@@ -433,6 +433,32 @@ export class McpServer {
         );
       }
 
+      if (name === "mbc_list_leagues") {
+        const bookmaker = String(args["bookmaker"] ?? "sportybet");
+        const sport = String(args["sport"] ?? "football");
+        const offset = Number(args["offset"] ?? 0);
+        // One request returns the whole 500-row window: paging here would
+        // rebuild the same league list once per page.
+        const data = await this.apiRequest("GET", "/leagues", {
+          query: compact({ bookmaker, sport, q: args["q"], limit: 500, offset }),
+        });
+        const mapped = {
+          bookmaker: data?.bookmaker,
+          sport: data?.sport,
+          source: data?.source,
+          coverage: data?.coverage,
+          index_age_seconds: data?.index_age_seconds ?? null,
+          window_days: data?.window_days,
+          total: data?.count ?? 0,
+          truncated: Boolean(data?.has_more),
+          leagues: data?.leagues ?? [],
+        };
+        return okToolResult(
+          `Loaded ${mapped.leagues.length} of ${mapped.total} leagues for ${mapped.bookmaker}.`,
+          mapped,
+        );
+      }
+
       if (name === "mbc_get_event_markets") {
         const eventId = encodeURIComponent(String(args["event_id"] ?? ""));
         const data = await this.apiRequest("GET", `/events/${eventId}/markets`, {
@@ -482,6 +508,8 @@ export class McpServer {
           body: compact({
             code: args["code"],
             bookmaker: args["bookmaker"] ?? "sportybet",
+            bookmaker_name: args["bookmaker_name"],
+            games: args["games"],
             mode: args["mode"] ?? "ticket",
             label: args["label"],
             webhook_url: args["webhook_url"],
@@ -506,6 +534,128 @@ export class McpServer {
         const id = encodeURIComponent(String(args["track_id"] ?? ""));
         const data = await this.apiRequest("DELETE", `/track/${id}`);
         return okToolResult(`Stopped track ${id}.`, data);
+      }
+
+      if (name === "mbc_list_bankrolls") {
+        const data = await this.apiRequest("GET", "/bankrolls", {
+          query: { include_archived: args["include_archived"] },
+        });
+        return okToolResult(`Listed ${data?.items?.length ?? 0} bankrolls.`, data);
+      }
+
+      if (name === "mbc_get_bankroll") {
+        const bankrollId = encodeURIComponent(String(args["bankroll_id"] ?? ""));
+        if (!bankrollId) {
+          return errorToolResult("invalid_request", "bankroll_id is required.");
+        }
+        const betId = String(args["bet_id"] ?? "");
+        if (betId) {
+          const data = await this.apiRequest(
+            "GET",
+            `/bankrolls/${bankrollId}/bets/${encodeURIComponent(betId)}`,
+          );
+          return okToolResult(`Loaded bet ${data?.id}.`, data);
+        }
+        if (args["entries"]) {
+          const data = await this.apiRequest(
+            "GET",
+            `/bankrolls/${bankrollId}/entries`,
+            { query: { limit: args["limit"], offset: args["offset"] } },
+          );
+          return okToolResult(`Listed ${data?.items?.length ?? 0} entries.`, data);
+        }
+        const data = await this.apiRequest("GET", `/bankrolls/${bankrollId}`);
+        return okToolResult(`Loaded bankroll ${data?.id}.`, data);
+      }
+
+      if (name === "mbc_create_bankroll") {
+        const data = await this.apiRequest("POST", "/bankrolls", {
+          body: compact({ name: args["name"], currency: args["currency"] }),
+        });
+        return okToolResult(`Created bankroll ${data?.id}.`, data);
+      }
+
+      if (name === "mbc_set_bankroll_archived") {
+        const bankrollId = encodeURIComponent(String(args["bankroll_id"] ?? ""));
+        if (!bankrollId) {
+          return errorToolResult("invalid_request", "bankroll_id is required.");
+        }
+        const action = args["archived"] === false ? "unarchive" : "archive";
+        const data = await this.apiRequest(
+          "POST",
+          `/bankrolls/${bankrollId}/${action}`,
+          { body: {} },
+        );
+        return okToolResult(`Ran ${action} on ${data?.id}.`, data);
+      }
+
+      if (name === "mbc_log_bet") {
+        const bankrollId = encodeURIComponent(String(args["bankroll_id"] ?? ""));
+        if (!bankrollId) {
+          return errorToolResult("invalid_request", "bankroll_id is required.");
+        }
+        const data = await this.apiRequest("POST", `/bankrolls/${bankrollId}/bets`, {
+          body: compact({
+            bookmaker: args["bookmaker"],
+            bookmaker_name: args["bookmaker_name"],
+            code: args["code"],
+            games: args["games"],
+            stake_minor: args["stake_minor"],
+            odds: args["odds"],
+            track: args["track"],
+            track_id: args["track_id"],
+            history_id: args["history_id"],
+            label: args["label"],
+            auto_settle: args["auto_settle"],
+          }),
+        });
+        return okToolResult(`Logged bet ${data?.id}.`, data);
+      }
+
+      if (name === "mbc_settle_bet" || name === "mbc_resettle_bet") {
+        const bankrollId = encodeURIComponent(String(args["bankroll_id"] ?? ""));
+        const betId = encodeURIComponent(String(args["bet_id"] ?? ""));
+        const action = name === "mbc_resettle_bet" ? "resettle" : "settle";
+        const data = await this.apiRequest(
+          "POST",
+          `/bankrolls/${bankrollId}/bets/${betId}/${action}`,
+          {
+            body: compact({
+              result: args["result"],
+              odds: args["odds"],
+              payout_minor: args["payout_minor"],
+              note: args["note"],
+            }),
+          },
+        );
+        return okToolResult(`Ran ${action} on bet ${data?.id}.`, data);
+      }
+
+      if (name === "mbc_move_bankroll_money") {
+        const bankrollId = encodeURIComponent(String(args["bankroll_id"] ?? ""));
+        const direction = String(args["direction"] ?? "deposit");
+        const path = direction === "withdraw" ? "withdrawals" : "deposits";
+        const data = await this.apiRequest("POST", `/bankrolls/${bankrollId}/${path}`, {
+          body: compact({ amount_minor: args["amount_minor"], note: args["note"] }),
+        });
+        return okToolResult(`Recorded ${direction}.`, data);
+      }
+
+      if (name === "mbc_search_fixtures") {
+        const data = await this.apiRequest("GET", "/fixtures/search", {
+          query: {
+            q: args["q"],
+            date: args["date"],
+            sport: args["sport"],
+            limit: args["limit"],
+          },
+        });
+        return okToolResult(`Found ${data?.count ?? 0} fixtures.`, data);
+      }
+
+      if (name === "mbc_list_scoreable_markets") {
+        const data = await this.apiRequest("GET", "/fixtures/markets");
+        return okToolResult(`Loaded ${data?.count ?? 0} markets.`, data);
       }
 
       if (name === "mbc_create_job") {
@@ -556,6 +706,26 @@ export class McpServer {
               };
         const data = await this.apiRequest("GET", base, { query });
         return okToolResult(`Listed ${(data?.items ?? []).length} ${kind === "books" ? "books" : "history rows"}.`, data);
+      }
+
+      if (name === "mbc_report_issue") {
+        const data = await this.apiRequest("POST", "/feedback", {
+          body: compact({
+            kind: args["kind"],
+            title: args["title"],
+            description: args["description"],
+            request_id: args["request_id"],
+            code: args["code"],
+            bookmaker: args["bookmaker"],
+            tool: args["tool"],
+            expected: args["expected"],
+            actual: args["actual"],
+          }),
+        });
+        return okToolResult(
+          `Report ${data?.report_id} received. The team replies in the account's support thread.`,
+          data,
+        );
       }
 
       return errorToolResult("invalid_request", `Unknown tool: ${name}`);

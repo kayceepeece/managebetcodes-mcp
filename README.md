@@ -130,7 +130,7 @@ Notes:
 - Live tracking works only on SportyBet (Nigeria and regional variants), Football.com, and Betway (Nigeria and regional variants).
 - Aliases are accepted in place of keys (for example `1xng` for `onexbet`). Call `mbc_list_bookmakers` for the live list of keys, aliases, and capability flags.
 
-## Included Tools (21)
+## Included Tools (33)
 
 Required parameters are marked with `*`.
 
@@ -144,7 +144,8 @@ Required parameters are marked with `*`.
 - `mbc_bulk_convert`: Bulk convert 2 to 4 source codes across selected or all bookmakers (2 credits per successful pair). Parameters: `codes*` (array), `targets` (array, optional), `include_card` (boolean, optional).
 - `mbc_split_code`: Split 1 code into 2 to 20 codes on the same bookmaker (2 credits plus 1 per extra created code). Parameters: `code*`, `bookmaker*`, `method` (`equal`, `by_batches`, `target_odds`, or `custom`), `order` (`mixed` or `by_start_time`), `count` (integer, for `equal` and `by_batches`), `target_odds` (number, for `target_odds`), `counts` (array of integers, for `custom`).
 - `mbc_merge_codes`: Merge 2 to 30 `(bookmaker, code)` pairs into 1 deduplicated code. Pricing: 2 credits cover the first code (one already on the target bookmaker if any); each other code adds 1 credit if it is on the target bookmaker or 2 if it is from a different bookmaker; refunded if no code is created. Parameters: `pairs*` (array of `{bookmaker, code}` objects), `target` (bookmaker key, optional).
-- `mbc_search_events`: Batch search up to 20 team or fixture queries with markets (1 work unit per query against the daily cap; costs 0 credits). Parameters: `bookmaker*`, `queries*` (array of strings, for example `"Arsenal vs Chelsea"`), `sport` (optional), `include_markets` (boolean, optional), `market_filter` (array, optional).
+- `mbc_search_events`: Batch search up to 20 team, head-to-head, league, or live-state queries with markets (1 work unit per query against the daily cap; costs 0 credits). Each query takes `q` (optional when `league` or `state` is set), `league` (a `league_id` or a name), `state` (`live`, `upcoming`, or `all`), `hours`, `from`, `to`, and `limit`. Parameters: `bookmaker*`, `queries*` (array of objects), `sport` (optional), `include_markets` (boolean, optional), `market_filter` (array, optional).
+- `mbc_list_leagues`: List a brand's leagues for one sport, with `league_id`, `country`, name, and event counts (1 work unit; costs 0 credits). Pages internally up to 500 rows. Parameters: `bookmaker*`, `sport` (optional), `q` (optional), `limit` (optional), `offset` (optional).
 - `mbc_get_event_markets`: List market names, then fetch one or more markets or a filtered view with live odds (1 work unit per call against the daily cap; costs 0 credits). Parameters: `bookmaker*`, `event_id*`, `view` (`canonical` or `all`), `market` (name or substring), `q` (substring), `names_only` (boolean). A bare `view=all` is rejected; call `names_only=true` first. Repeat `market=` to read several names in one call; the response lists the missing names in `not_found`.
 - `mbc_resolve_picks`: Validate 1 to 50 games into a 10-minute `plan_id` (1 work unit per pick against the daily cap; costs 0 credits). Parameters: `bookmaker*`, `picks*` (array of game objects; each pick carries `event_id` plus either `key` from `mbc_get_event_markets` or a canonical `market` and `outcome`, and optional line or odds), `strict` (boolean, optional), `accept_odds_change` (boolean, optional).
 - `mbc_book_code`: Mint a verified booking code on 1 to 6 targets from a `plan_id` or direct `picks` (2 credits per code created). Parameters: `plan_id` (from `mbc_resolve_picks`) or `picks`, plus `bookmaker` (the brand that minted a key, needed for cross-family fan-out; include team names when the target event_id differs) or `to` (targets), `strict` and `accept_odds_change` (optional).
@@ -155,6 +156,8 @@ Required parameters are marked with `*`.
 - `mbc_get_jobs`: Read one job by `job_id`, or list your jobs (0 credits). Parameters: `job_id`, `limit`, `offset`, `status` (optional).
 - `mbc_cancel_job`: Cancel a queued or running job (0 credits). Parameters: `job_id*`.
 - `mbc_get_history`: Read conversion history (`kind=conversions`) or booked slips (`kind=books`), one row by `row_id` or a list (0 credits). Parameters: `kind`, `row_id`, `limit`, `offset`, `status`, `bookmaker`, `target` (optional).
+- Bankroll and Results check tools (10): `mbc_list_bankrolls`, `mbc_get_bankroll`, `mbc_create_bankroll`, `mbc_set_bankroll_archived`, `mbc_log_bet`, `mbc_settle_bet`, `mbc_resettle_bet`, `mbc_move_bankroll_money`, `mbc_search_fixtures`, `mbc_list_scoreable_markets`. Their schemas come from `vps/mcp_tools.py`.
+- `mbc_report_issue`: Report a wrong or missing result, or a capability the API cannot provide (0 credits, 50 reports/day). Parameters: `kind*` (`bug`, `idea`, `billing`, or `other`), `title*`, `description*`, `request_id`, `code`, `bookmaker`, `tool`, `expected`, `actual` (optional).
 
 ### Examples
 

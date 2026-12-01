@@ -658,7 +658,7 @@
     {
       "name": "mbc_search_events",
       "title": "Search Bookmaker Events & Fixtures",
-      "description": "Search up to 20 team or head-to-head match queries ('Arsenal vs Chelsea', 'Real Madrid') on a bookmaker. Returns event IDs, kickoff times, confidence ('exact' or 'fuzzy'), and top canonical markets. Spends 1 work unit per query against the daily cap. Costs 0 credits.",
+      "description": "Search up to 20 team, head-to-head, league, or live-state queries ('Arsenal vs Chelsea', 'Real Madrid', league='Premier League', state='live'). Returns event IDs, kickoff times, confidence ('exact' or 'fuzzy'), and top canonical markets. Call mbc_list_leagues first when the league name may exist in several countries, then pass its league_id. Spends 1 work unit per query against the daily cap. Costs 0 credits.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -676,11 +676,26 @@
               "properties": {
                 "q": {
                   "type": "string",
-                  "description": "Team name ('Arsenal') or head-to-head ('Arsenal vs Chelsea')."
+                  "description": "Team name ('Arsenal') or head-to-head ('Arsenal vs Chelsea'). Optional when league or state is set."
                 },
                 "league": {
                   "type": "string",
-                  "description": "Optional league filter substring (e.g. 'Premier League')."
+                  "description": "League selector: league_id ('sr:tournament:17', '88637') or a name ('England. Premier League', 'Premier League'). A name in several countries returns ambiguous_league with candidates."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "live",
+                    "upcoming",
+                    "all"
+                  ],
+                  "description": "List mode: live matches, fixtures after now, or everything in the window. Every query needs q, league, or state."
+                },
+                "hours": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 168,
+                  "description": "With state='upcoming': how far ahead to list, in hours."
                 },
                 "from": {
                   "type": "string",
@@ -693,12 +708,14 @@
                 "limit": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 50
+                  "maximum": 200,
+                  "description": "Rows for this query. Defaults to 50 for a state or league list and 10 for a q search."
+                },
+                "snapshot": {
+                  "type": "string",
+                  "description": "Pagination snapshot from the first page. Send it with offset on later pages; a changed index returns page_expired."
                 }
-              },
-              "required": [
-                "q"
-              ]
+              }
             }
           },
           "sport": {
@@ -726,6 +743,82 @@
         "type": "object",
         "properties": {
           "results": {
+            "type": "array"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_list_leagues",
+      "title": "List Bookmaker Leagues",
+      "description": "List the leagues a bookmaker covers for one sport, with a stable league_id, country, name, event count, and live count. Pass a league_id to mbc_search_events for an exact answer. Returns up to 500 rows in one call. Spends 1 work unit. Costs 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bookmaker": {
+            "type": "string",
+            "description": "Bookmaker key or alias (e.g. 'sportybet')."
+          },
+          "sport": {
+            "type": "string",
+            "description": "Sport (default 'football'; pass 'all' for every sport)."
+          },
+          "q": {
+            "type": "string",
+            "description": "Substring match on the league name or country."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "Page size hint. The tool returns up to 500 rows in one call, so an agent never paginates by hand."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "bookmaker"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "bookmaker": {
+            "type": "string"
+          },
+          "sport": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "index_age_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "window_days": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "leagues": {
             "type": "array"
           }
         }
@@ -986,7 +1079,7 @@
     {
       "name": "mbc_start_tracking",
       "title": "Start Live Tracking for a Bet Code",
-      "description": "Start live match tracking for a SportyBet, Football.com, or Betway slip. Costs 1 credit. Mode 'ticket' stops at the first losing game; 'game' tracks every game to the end. Returns a track ID 'trk_...'.",
+      "description": "Start live tracking for a SportyBet, Football.com, or Betway slip, or a Results check for a conversion-only bookmaker or a games list. Costs 1 credit. Mode 'ticket' stops at the first losing game; 'game' tracks every game to the end. Returns a track ID 'trk_...'.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -996,7 +1089,18 @@
           },
           "bookmaker": {
             "type": "string",
-            "description": "Trackable bookmaker: 'sportybet', 'football.com', or 'betway' (default 'sportybet')."
+            "description": "Bookmaker key or alias. A conversion-only bookmaker starts a Results check (default 'sportybet')."
+          },
+          "bookmaker_name": {
+            "type": "string",
+            "description": "Free-text bookmaker name for a Results check slip."
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Results check games in the same shape as the API PickModel. Send code or games, not both."
           },
           "mode": {
             "type": "string",
@@ -1014,10 +1118,7 @@
             "type": "string",
             "description": "Optional HTTPS webhook URL on port 443/8443 for track events."
           }
-        },
-        "required": [
-          "code"
-        ]
+        }
       },
       "outputSchema": {
         "type": "object"
@@ -1227,7 +1328,436 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "mbc_list_bankrolls",
+      "title": "List Bankrolls",
+      "description": "List your bankroll ledgers with balance, P&L, and open exposure. Archived bankrolls are excluded unless include_archived is true. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_archived": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "mbc_get_bankroll",
+      "title": "Read a Bankroll, Bet, or Ledger",
+      "description": "Read one bankroll summary, one bet, or the ledger entries. Set bet_id for a bet; set entries true for the entry history. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bankroll_id": {
+            "type": "string"
+          },
+          "bet_id": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "mbc_create_bankroll",
+      "title": "Create a Bankroll",
+      "description": "Create a ledger with its own currency. Max 10 active bankrolls. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 3
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_set_bankroll_archived",
+      "title": "Archive or Restore a Bankroll",
+      "description": "Archive a bankroll to make it read-only, or restore it. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bankroll_id": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_log_bet",
+      "title": "Log a Bet in a Bankroll",
+      "description": "Record a stake against a code, a games list, or an existing track. 0 credits unless the call starts a new live track or Results check, which costs the normal track price.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bankroll_id": {
+            "type": "string"
+          },
+          "bookmaker": {
+            "type": "string"
+          },
+          "bookmaker_name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "stake_minor": {
+            "type": "integer"
+          },
+          "odds": {
+            "type": "string"
+          },
+          "track": {
+            "type": "boolean"
+          },
+          "track_id": {
+            "type": "string"
+          },
+          "history_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "auto_settle": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_settle_bet",
+      "title": "Settle a Bankroll Bet",
+      "description": "Record a result for an open bet. A won result can take the odds or the payout in minor units. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bankroll_id": {
+            "type": "string"
+          },
+          "bet_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "won",
+              "lost",
+              "void",
+              "half_won",
+              "half_lost"
+            ]
+          },
+          "odds": {
+            "type": "string"
+          },
+          "payout_minor": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_resettle_bet",
+      "title": "Correct a Settled Bankroll Bet",
+      "description": "Reverse a settled bet and record a new result. The note is required and is kept on the reversal entry. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bankroll_id": {
+            "type": "string"
+          },
+          "bet_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "won",
+              "lost",
+              "void",
+              "half_won",
+              "half_lost"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "odds": {
+            "type": "string"
+          },
+          "payout_minor": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_move_bankroll_money",
+      "title": "Deposit or Withdraw from a Bankroll",
+      "description": "Record a deposit or a withdrawal. This is a ledger entry; no money moves. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bankroll_id": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "deposit",
+              "withdraw"
+            ]
+          },
+          "amount_minor": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "mbc_search_fixtures",
+      "title": "Search Fixtures for a Results Check",
+      "description": "Search fixtures by team name from local data. Costs 0 credits and sends no bookmaker request.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "sport": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          }
+        },
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "mbc_list_scoreable_markets",
+      "title": "List Scoreable Results-Check Markets",
+      "description": "List the markets and outcomes a Results check can settle. 0 credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "mbc_report_issue",
+      "title": "Report a Problem or Feature Request",
+      "description": "Report a wrong or missing result, or a capability the caller needed. Costs 0 credits.\n\nUse when a call succeeds but the answer is wrong: dropped games, a missing market, a wrong fixture, a code that will not convert. Use kind \"idea\" when the API cannot do what the caller asked; use their words.\n\nDo not report invalid input, unsupported bookmaker or market, auth, quota, or a retryable failure. Include request_id, code, bookmaker, and expected versus actual. Never include keys or tokens.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "idea",
+              "billing",
+              "other"
+            ],
+            "description": "bug: a wrong or missing result. idea: a capability the API cannot provide. billing: a credit or plan problem. other: anything else."
+          },
+          "title": {
+            "type": "string",
+            "description": "Short summary under 200 characters."
+          },
+          "description": {
+            "type": "string",
+            "description": "What happened, under 4000 characters. Use the caller's own words for an idea."
+          },
+          "request_id": {
+            "type": "string",
+            "description": "From the failed result. Include when you have it."
+          },
+          "code": {
+            "type": "string",
+            "description": "Booking code involved, if any."
+          },
+          "bookmaker": {
+            "type": "string",
+            "description": "Bookmaker key or alias involved, if any."
+          },
+          "tool": {
+            "type": "string",
+            "description": "Tool or endpoint that failed, e.g. mbc_convert_code or POST /v1/convert."
+          },
+          "expected": {
+            "type": "string",
+            "description": "What you expected, under 1000 characters."
+          },
+          "actual": {
+            "type": "string",
+            "description": "What you got instead, under 1000 characters."
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "description"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "credits_charged": {
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     }
   ],
-  "version": "2.0.0"
+  "version": "2.1.0"
 }

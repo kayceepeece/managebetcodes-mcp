@@ -64,7 +64,7 @@ test("initialize, tools/list, resources/list, and prompts/list work and enforce 
     id: 2,
     method: "tools/list",
   });
-  assert.equal(tools.result.tools.length, 21);
+  assert.equal(tools.result.tools.length, 33);
   for (const t of MCP_TOOLS) {
     assert.equal(t.description.toLowerCase().includes("legs"), false, t.name);
   }
@@ -194,4 +194,55 @@ test("tools/call maps split, convert_to_all, bulk_convert, and image view to /v1
   assert.equal(api.requests[0].body.pattern, "target_odds");
   assert.equal(api.requests[0].body.order, "by_start_time");
   assert.equal(api.requests[0].body.target_odds, 5.0);
+});
+
+test("tools/call posts feedback and reports zero credits", async (t) => {
+  const api = await createMockApi((req) => {
+    if (req.url === "/v1/feedback") {
+      return {
+        status: 201,
+        json: { report_id: 77, created: true, credits_charged: 0 },
+      };
+    }
+    return { status: 200, json: {} };
+  });
+  t.after(() => api.close());
+
+  const mcp = new McpServer({ apiKey: "mbc_live_test", baseUrl: api.baseUrl });
+  const res = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 30,
+    method: "tools/call",
+    params: {
+      name: "mbc_report_issue",
+      arguments: {
+        kind: "bug",
+        title: "Merge dropped games",
+        description: "Two games were missing.",
+        request_id: "req_1",
+        code: "ABC123",
+        bookmaker: "sportybet",
+        tool: "mbc_merge_codes",
+      },
+    },
+  });
+
+  assert.equal(res.result.isError, false);
+  assert.deepEqual(res.result.structuredContent, {
+    report_id: 77,
+    created: true,
+    credits_charged: 0,
+  });
+  const [request] = api.requests;
+  assert.equal(request.method, "POST");
+  assert.equal(request.path, "/v1/feedback");
+  assert.deepEqual(request.body, {
+    kind: "bug",
+    title: "Merge dropped games",
+    description: "Two games were missing.",
+    request_id: "req_1",
+    code: "ABC123",
+    bookmaker: "sportybet",
+    tool: "mbc_merge_codes",
+  });
 });
