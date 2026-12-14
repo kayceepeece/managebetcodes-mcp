@@ -6,12 +6,12 @@ import {
 } from "./catalog.js";
 import { SERVER_INSTRUCTIONS } from "./instructions.generated.js";
 
-export const VERSION = "2.1.1";
+export const VERSION = "2.2.0";
 export const BASE_URL = "https://api.managebetcodes.app/v1";
 export const SERVER_NAME = "managebetcodes-mcp";
 export const SERVER_TITLE = "Manage Bet Codes";
 export const SERVER_WEBSITE_URL = "https://managebetcodes.app/mcp";
-export const SERVER_ICON_URL = new URL("/icon.png", BASE_URL).href;
+export const SERVER_ICON_URL = "https://managebetcodes.app/icon.png";
 export const SERVER_ICONS = [
   {
     src: SERVER_ICON_URL,
