@@ -32,8 +32,8 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     "name": "mbc_list_markets",
-    "title": "List Canonical Betting Markets",
-    "description": "List all canonical betting markets (1X2, Over/Under, Both Teams To Score, Double Chance, Asian Handicap, European Handicap, totals) and their valid outcome names for resolving and booking games. Names only; a bookmaker may list only some of them. Costs 0 credits.",
+    "title": "List Betting Markets by Selection Key",
+    "description": "List every indexed betting market by its selection key (for example 'football:full:goals:result_3way:any', display '1X2'), its sport, period, stat, kind, subject, and variant fields, and its valid outcomes for resolving and booking games. A bookmaker may list only some of them. Costs 0 credits.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -193,7 +193,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_view_slip",
     "title": "View Bet Slip (JSON & Text)",
-    "description": "Load a booking code on a bookmaker and return all games, markets, outcomes, odds, live scores, kickoff times, and total odds. Costs 1 credit after a successful read; failed lookups cost 0 credits.",
+    "description": "Load a booking code on a bookmaker and return all games, markets, outcomes, odds, live scores, kickoff times, and total odds. Each game carries event_id and key: pass both to mbc_book_code to re-book that game as the exact bet it is. Costs 1 credit after a successful read; failed lookups cost 0 credits. For SportyBet, avoid large parallel bursts — pace calls (~1 code/s or chunks of 5) and wait for Retry-After on throttle.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -348,7 +348,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_convert_to_all",
     "title": "Convert One Bet Code to All Bookmakers",
-    "description": "Convert one booking code to every default target bookmaker at once, or to a targets subset. Country variants are left out unless named in targets; mbc_list_bookmakers lists the keys. Costs 2 credits per successful target code; failed targets cost 0 credits.",
+    "description": "Queue one booking code for conversion to every default target bookmaker, or to a targets subset, and return a job id. Country variants are left out unless named in targets; mbc_list_bookmakers lists the keys. Costs 2 credits per successful target code; failed targets cost 0 credits. Read partial and final codes with mbc_get_jobs.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -366,10 +366,6 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
             "type": "string"
           },
           "description": "Optional list of target bookmaker keys. Omit to convert to all eligible bookmakers."
-        },
-        "include_card": {
-          "type": "boolean",
-          "description": "Set true to also render a PNG share card with all converted codes (1080 px wide, as tall as the content)."
         }
       },
       "required": [
@@ -380,20 +376,26 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     "outputSchema": {
       "type": "object",
       "properties": {
-        "success": {
-          "type": "boolean"
+        "id": {
+          "type": "string"
         },
-        "pairs": {
+        "status": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "estimated_credits": {
           "type": "integer"
         },
-        "successful_pairs": {
-          "type": "integer"
+        "progress": {
+          "type": "object"
         },
-        "slips": {
+        "results": {
           "type": "array"
         },
-        "billing": {
-          "type": "object"
+        "credits_used": {
+          "type": "integer"
         }
       }
     },
@@ -407,15 +409,15 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_bulk_convert",
     "title": "Bulk Convert Multiple Bet Codes",
-    "description": "Convert 2 to 4 source booking codes synchronously across all or selected target bookmakers in one batch (each slip's own source bookmaker is automatically excluded from its targets). Costs 2 credits per successful (code, target) pair; failed pairs cost 0 credits. For 5 to 20 source codes, use mbc_create_job with kind='convert'.",
+    "description": "Queue 2 to 20 source booking codes across all or selected target bookmakers and return a job id. Each slip's own source bookmaker is excluded from its targets. Costs 2 credits per successful (code, target) pair; failed pairs cost 0 credits. Read partial and final codes with mbc_get_jobs.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "codes": {
           "type": "array",
           "minItems": 2,
-          "maxItems": 4,
-          "description": "2 to 4 source slips to bulk convert.",
+          "maxItems": 20,
+          "description": "2 to 20 source slips to bulk convert.",
           "items": {
             "type": "object",
             "properties": {
@@ -440,10 +442,6 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
             "type": "string"
           },
           "description": "Optional target bookmaker keys. Omit to convert each slip to all eligible bookmakers."
-        },
-        "include_card": {
-          "type": "boolean",
-          "description": "Set true to render a combined PNG share card containing all slips (1080 px wide, as tall as the content)."
         }
       },
       "required": [
@@ -453,20 +451,26 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     "outputSchema": {
       "type": "object",
       "properties": {
-        "success": {
-          "type": "boolean"
+        "id": {
+          "type": "string"
         },
-        "pairs": {
+        "status": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "estimated_credits": {
           "type": "integer"
         },
-        "successful_pairs": {
-          "type": "integer"
+        "progress": {
+          "type": "object"
         },
-        "slips": {
+        "results": {
           "type": "array"
         },
-        "billing": {
-          "type": "object"
+        "credits_used": {
+          "type": "integer"
         }
       }
     },
@@ -480,7 +484,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_split_code",
     "title": "Split Bet Code Into 2–20 Codes",
-    "description": "Split one booking code into 2 to 20 codes on the same bookmaker; every game lands in exactly one new code. Costs 2 credits plus 1 per extra code; unused parts are refunded.",
+    "description": "Divide one booking code into 2 to 20 codes on the same bookmaker. Every game lands in exactly one new code, so the parts multiply back to the source total: a split distributes the odds, it cannot lower them. 'Split into 3 by kickoff' is a plain partition: sort by kickoff and cut into three batches. Costs 2 credits plus 1 per extra code; unused parts are refunded.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -514,12 +518,12 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
           "type": "integer",
           "minimum": 2,
           "maximum": 20,
-          "description": "Number of codes, for 'equal' and 'by_batches'."
+          "description": "Number of codes, for 'equal' and 'by_batches'. Do not send this with target_odds: a count and an odds target are two asks, and the call is refused."
         },
         "target_odds": {
           "type": "number",
           "exclusiveMinimum": 1.0,
-          "description": "Combined odds per code (e.g. 5.0), for 'target_odds'."
+          "description": "Combined odds per code (e.g. 5.0), for 'target_odds'. It chooses its own count, so do not send count with it; split by count first if you need both."
         },
         "counts": {
           "type": "array",
@@ -530,6 +534,11 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
           "minItems": 2,
           "maxItems": 20,
           "description": "Games per code, for 'custom'. Must sum to the slip's game count."
+        },
+        "playable_only": {
+          "type": "boolean",
+          "default": true,
+          "description": "Default true: drop finished, postponed, and unbookable live games before splitting and report the counts. Set false only to refuse any drop."
         }
       },
       "required": [
@@ -630,7 +639,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_search_events",
     "title": "Search Bookmaker Events & Fixtures",
-    "description": "Search up to 20 team, head-to-head, league, or live-state queries ('Arsenal vs Chelsea', 'Real Madrid', league='Premier League', state='live'). Returns event IDs, kickoff times, confidence ('exact' or 'fuzzy'), and top canonical markets. Call mbc_list_leagues first when the league name may exist in several countries, then pass its league_id. Spends 1 work unit per query against the daily cap. Costs 0 credits.",
+    "description": "Search up to 20 team, head-to-head, league, or live-state queries ('Arsenal vs Chelsea', 'Real Madrid', league='Premier League', state='live'). Returns event IDs, kickoff times, and confidence ('exact' or 'fuzzy') by default without fetching markets. Pass include_markets=true only on small targeted lookups, or call mbc_get_event_markets on shortlisted fixtures. Call mbc_list_leagues first when the league name may exist in several countries, then pass its league_id. Spends 1 work unit per query against the daily cap. Costs 0 credits.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -696,14 +705,14 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         },
         "include_markets": {
           "type": "boolean",
-          "description": "Include top canonical markets on each event (default true)."
+          "description": "Include top markets on each event (default false; set true only on small targeted searches or call mbc_get_event_markets on shortlisted fixtures)."
         },
         "market_filter": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Optional canonical market names to filter (e.g. ['1X2', 'Over/Under'])."
+          "description": "Optional selection keys or display names to filter (e.g. ['football:full:goals:result_3way:any', '1X2'])."
         }
       },
       "required": [
@@ -805,7 +814,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_get_event_markets",
     "title": "Get All Markets & Odds for an Event",
-    "description": "Fetch markets, lines, outcomes, and live odds for one event_id. Call names_only=true first, then request names with market or q. Each outcome carries a key for mbc_resolve_picks; missing names come back in not_found. Spends 1 work unit against the daily cap. Costs 0 credits.",
+    "description": "Fetch markets, lines, outcomes, and live odds for one event_id. Call names_only=true first, then request markets with market (selection key or display name) or q. Each market group carries its selection key and fields; each outcome also carries an opaque key pinning that exact listed selection for mbc_resolve_picks — use the outcome key for team totals and native-only markets. Missing markets come back in not_found. Spends 1 work unit against the daily cap. Costs 0 credits.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -833,15 +842,15 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
           "items": {
             "type": "string"
           },
-          "description": "One market name or a list (exact, case-insensitive, or a substring)."
+          "description": "One selection key or display name, or a list (exact, case-insensitive, or a substring of the key or display)."
         },
         "q": {
           "type": "string",
-          "description": "Substring match against every canonical and native market name."
+          "description": "Case-insensitive substring match against every selection key, display name, and native market name."
         },
         "names_only": {
           "type": "boolean",
-          "description": "Return the names only, with no outcomes or prices. The list is complete, not capped."
+          "description": "Return selection keys and display names only (keys, displays), with no outcomes or prices. The list is complete, not capped."
         }
       },
       "required": [
@@ -873,7 +882,10 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         "count": {
           "type": "number"
         },
-        "names": {
+        "keys": {
+          "type": "array"
+        },
+        "displays": {
           "type": "array"
         }
       }
@@ -888,7 +900,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_resolve_picks",
     "title": "Resolve Games Into a 10-Minute Booking Plan",
-    "description": "Validate 1 to 50 games on a target bookmaker and create a 10-minute plan_id for mbc_book_code. Returns per-game status ('resolved', 'ambiguous', 'not_found', 'market_missing', 'odds_changed', 'not_bookable'). Spends 1 work unit per pick against the daily cap. Costs 0 credits.",
+    "description": "Validate 1 to 50 games on a target bookmaker and create a 10-minute plan_id for mbc_book_code. Each pick carries event_id plus either a key (a selection key, or the opaque outcome key from mbc_get_event_markets) or the structured selection fields sport, period, stat, and kind, plus an outcome. When event_id is omitted, send home_team and away_team. Send both when the target event id differs. Returns per-game status ('resolved', 'ambiguous', 'not_found', 'market_missing', 'odds_changed', 'not_bookable'). Spends 1 work unit per pick against the daily cap. Costs 0 credits.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -900,18 +912,21 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
           "type": "array",
           "minItems": 1,
           "maxItems": 50,
-          "description": "Each game: event_id or home_team and away_team, plus key or market and outcome; line and odds are optional.",
+          "description": "Each game: event_id plus either a selection key, the opaque outcome key from mbc_get_event_markets, or sport, period, stat, and kind together; plus an outcome. When event_id is omitted, send home_team and away_team. Send both when the target event id differs; line and odds are optional.",
           "items": {
             "type": "object",
             "properties": {
               "event_id": {
-                "type": "string"
+                "type": "string",
+                "description": "Event ID from mbc_search_events (e.g. 'sr:match:123'). It anchors the fixture."
               },
               "home_team": {
-                "type": "string"
+                "type": "string",
+                "description": "Optional when event_id is from the target bookmaker. Required when event_id is absent or the target event id differs."
               },
               "away_team": {
-                "type": "string"
+                "type": "string",
+                "description": "Optional when event_id is from the target bookmaker. Required when event_id is absent or the target event id differs."
               },
               "league": {
                 "type": "string"
@@ -919,20 +934,48 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
               "kickoff": {
                 "type": "string"
               },
-              "sport": {
-                "type": "string"
-              },
               "key": {
                 "type": "string",
-                "description": "Selection key from mbc_get_event_markets. Send it with event_id in the same pick."
+                "description": "Selection key (e.g. 'football:full:goals:result_3way:any') from mbc_list_markets or a market group's key field, OR the opaque outcome key from mbc_get_event_markets (preferred for team totals and native-only markets; send it with event_id). No outcome or line is needed with the opaque key."
               },
-              "market": {
+              "sport": {
                 "type": "string",
-                "description": "Canonical market (e.g. '1X2', 'Over/Under', 'Both Teams To Score', 'Double Chance')."
+                "description": "Selection sport (e.g. 'football'). Required with period, stat, and kind when key is absent."
+              },
+              "period": {
+                "type": "string",
+                "description": "Selection period (e.g. 'full', 'h1', 'full_incl_ot')."
+              },
+              "stat": {
+                "type": "string",
+                "description": "Selection statistic (e.g. 'goals', 'corners', 'points')."
+              },
+              "kind": {
+                "type": "string",
+                "description": "Selection kind (e.g. 'result_3way', 'total', 'team_total', 'btts', 'double_chance')."
+              },
+              "subject": {
+                "type": "string",
+                "description": "Selection subject: 'any' (default), 'home', 'away', or 'player' (with player)."
+              },
+              "variant": {
+                "type": "string",
+                "description": "Selection variant: 'plain' (default), 'asian', 'early_payout_1up', 'early_payout_2up', 'early_goals', 'halftime_early_payout', 'never_down'."
+              },
+              "combo": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Combo parts for combo selections (see mbc_list_markets)."
+              },
+              "player": {
+                "type": "string",
+                "description": "Player name, required when subject is 'player'."
               },
               "outcome": {
                 "type": "string",
-                "description": "Canonical outcome (e.g. 'home', 'draw', 'away', 'over', 'under', 'yes', 'no', '1X', '12', '2X')."
+                "description": "Valid outcome for the kind (e.g. 'home', 'draw', 'away', 'over', 'under', 'yes', 'no', '1X', '12', '2X'). Not needed with the opaque outcome key."
               },
               "line": {
                 "type": [
@@ -990,7 +1033,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_book_code",
     "title": "Book a New Bet Code From Plan or Picks",
-    "description": "Mint a verified booking code on 1 to 6 bookmakers from a plan_id or direct picks. A key pick fans out within its family directly, and across families when bookmaker names the brand that minted the key. Costs 2 credits per target code created; refunded if no code is created.",
+    "description": "Mint a verified booking code on 1 to 6 bookmakers from a plan_id or direct picks. This builds a NEW slip from a picks list; it does not edit an existing code in place. To re-book part of an existing slip, read it with mbc_view_slip and pass the games you want, with each game's event_id and key, so every game is rebuilt as the exact bet it was instead of being re-picked by selection. For other changes use mbc_split_code, mbc_convert_code, or mbc_merge_codes. A key pick fans out within its family directly, and across families when bookmaker names the brand that minted the key. Costs 2 credits per target code created; refunded if no code is created.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1164,7 +1207,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_create_job",
     "title": "Create an Async Bulk Job",
-    "description": "Create an async convert, split, merge, or book job for batches too big for one call (convert: up to 20 codes, 15 targets, 100 pairs). Needs a Developer, Scale, or Business API plan. Credits are charged per item. Returns a job ID 'job_...'; read it with mbc_get_jobs.",
+    "description": "Create an async convert, split, merge, or book job for batches too big for one call (convert: up to 20 codes, 35 targets, 700 pairs). Needs a Developer, Scale, or Business API plan. Credits are charged per item. Bulk SportyBet jobs are paced per exit automatically by the server. Returns a job ID 'job_...'; read it with mbc_get_jobs.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1327,7 +1370,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_get_bankroll",
     "title": "Read a Bankroll, Bet, or Ledger",
-    "description": "Read one bankroll summary, one bet, or the ledger entries. Set bet_id for a bet; set entries true for the entry history. 0 credits.",
+    "description": "Read one bankroll summary, one bet, the bets list, or the ledger entries. Set bet_id for a bet; set bets true for the bets list, with optional status and needs_settle filters; set entries true for the entry history. 0 credits.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1336,6 +1379,23 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         },
         "bet_id": {
           "type": "string"
+        },
+        "bets": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "won",
+            "lost",
+            "void",
+            "half_won",
+            "half_lost"
+          ]
+        },
+        "needs_settle": {
+          "type": "boolean"
         },
         "entries": {
           "type": "boolean"
@@ -1637,7 +1697,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     "name": "mbc_list_scoreable_markets",
     "title": "List Scoreable Results-Check Markets",
-    "description": "List the markets and outcomes a Results check can settle. 0 credits.",
+    "description": "List the selection keys and outcomes a Results check can settle. 0 credits.",
     "inputSchema": {
       "type": "object",
       "properties": {},

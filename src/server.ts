@@ -4,10 +4,21 @@ import {
   MCP_RESOURCES,
   MCP_TOOLS,
 } from "./catalog.js";
+import { SERVER_INSTRUCTIONS } from "./instructions.generated.js";
 
 export const VERSION = "2.1.1";
 export const BASE_URL = "https://api.managebetcodes.app/v1";
 export const SERVER_NAME = "managebetcodes-mcp";
+export const SERVER_TITLE = "Manage Bet Codes";
+export const SERVER_WEBSITE_URL = "https://managebetcodes.app/mcp";
+export const SERVER_ICON_URL = new URL("/icon.png", BASE_URL).href;
+export const SERVER_ICONS = [
+  {
+    src: SERVER_ICON_URL,
+    mimeType: "image/png",
+    sizes: ["512x512"],
+  },
+] as const;
 
 const SUPPORTED_PROTOCOLS = new Set([
   "2025-11-25",
@@ -168,7 +179,11 @@ export class McpServer {
     const url = new URL(this.baseUrl + path);
     for (const [k, v] of Object.entries(options.query ?? {})) {
       if (v === undefined || v === null || v === "") continue;
-      url.searchParams.set(k, String(v));
+      if (Array.isArray(v)) {
+        for (const item of v) url.searchParams.append(k, String(item));
+      } else {
+        url.searchParams.set(k, String(v));
+      }
     }
 
     const headers: Record<string, string> = {
@@ -291,7 +306,7 @@ export class McpServer {
           authRequired: false,
         });
         return okToolResult(
-          `Loaded ${data.count ?? 0} canonical betting markets.`,
+          `Loaded ${data.count ?? 0} betting markets.`,
           data,
         );
       }
@@ -375,18 +390,16 @@ export class McpServer {
       }
 
       if (name === "mbc_convert_to_all") {
-        const data = await this.apiRequest("POST", "/convert/all", {
+        const created = await this.apiRequest("POST", "/convert/all", {
           body: compact({
             code: args["code"],
             from: args["from_bookmaker"] ?? args["from"],
             to: args["targets"] ?? args["to"],
-            include_card: args["include_card"],
           }),
         });
         return okToolResult(
-          `Converted ${args["code"]} to ${data?.successful_pairs ?? 0}/${data?.pairs ?? 0} bookmakers (${data?.credits_charged ?? 0} credits).`,
-          data,
-          typeof data?.card === "string" ? data.card : undefined,
+          `Queued ${args["code"]} for conversion as job ${created?.job_id ?? created?.id}. Read partial and final codes with mbc_get_jobs.`,
+          created,
         );
       }
 
@@ -396,27 +409,29 @@ export class McpServer {
           code: c?.code,
           from: c?.from_bookmaker ?? c?.from ?? c?.source,
         }));
-        const data = await this.apiRequest("POST", "/convert/bulk", {
+        const created = await this.apiRequest("POST", "/convert/bulk", {
           body: compact({
             codes,
             to: args["targets"] ?? args["to"],
-            include_card: args["include_card"],
           }),
         });
         return okToolResult(
-          `Bulk converted ${codes.length} slips: ${data?.successful_pairs ?? 0}/${data?.pairs ?? 0} target codes created.`,
-          data,
-          typeof data?.card === "string" ? data.card : undefined,
+          `Queued ${codes.length} slips for conversion as job ${created?.job_id ?? created?.id}. Read partial and final codes with mbc_get_jobs.`,
+          created,
         );
       }
 
       if (name === "mbc_split_code") {
+        const pattern = args["method"] ?? args["pattern"] ?? "equal";
         const data = await this.apiRequest("POST", "/split", {
           body: compact({
             code: args["code"],
             bookmaker: args["bookmaker"],
-            count: args["count"] ?? 2,
-            pattern: args["method"] ?? args["pattern"] ?? "equal",
+            // A count and an odds target are two asks and the API refuses
+            // both. target_odds chooses its own count, so never send one with
+            // it; the default 2 is for the patterns that need a count.
+            count: pattern === "target_odds" ? undefined : (args["count"] ?? 2),
+            pattern,
             order: args["order"],
             target_odds: args["target_odds"],
             counts: args["counts"],
@@ -447,7 +462,7 @@ export class McpServer {
             bookmaker: args["bookmaker"],
             queries: args["queries"],
             sport: args["sport"] ?? "football",
-            include_markets: args["include_markets"] ?? true,
+            include_markets: args["include_markets"] ?? false,
             market_filter: args["market_filter"],
             detail: "agent",
           }),
@@ -487,12 +502,19 @@ export class McpServer {
       if (name === "mbc_get_event_markets") {
         const eventId = encodeURIComponent(String(args["event_id"] ?? ""));
         const data = await this.apiRequest("GET", `/events/${eventId}/markets`, {
-          query: { bookmaker: args["bookmaker"] },
+          query: compact({
+            bookmaker: args["bookmaker"],
+            view: args["view"],
+            market: args["market"],
+            q: args["q"],
+            names_only: args["names_only"],
+          }),
         });
-        return okToolResult(
-          `Loaded ${Array.isArray(data?.markets) ? data.markets.length : 0} markets for ${args["event_id"]}.`,
-          data,
-        );
+        const summary =
+          data?.keys !== undefined || data?.displays !== undefined
+            ? `Found ${data?.count ?? 0} markets for ${args["event_id"]}.`
+            : `Loaded ${Array.isArray(data?.markets) ? data.markets.length : 0} markets for ${args["event_id"]}.`;
+        return okToolResult(summary, data);
       }
 
       if (name === "mbc_resolve_picks") {
@@ -580,6 +602,21 @@ export class McpServer {
             `/bankrolls/${bankrollId}/bets/${encodeURIComponent(betId)}`,
           );
           return okToolResult(`Loaded bet ${data?.id}.`, data);
+        }
+        if (args["bets"]) {
+          const data = await this.apiRequest(
+            "GET",
+            `/bankrolls/${bankrollId}/bets`,
+            {
+              query: {
+                status: args["status"],
+                needs_settle: args["needs_settle"],
+                limit: args["limit"],
+                offset: args["offset"],
+              },
+            },
+          );
+          return okToolResult(`Listed ${data?.items?.length ?? 0} bets.`, data);
         }
         if (args["entries"]) {
           const data = await this.apiRequest(
@@ -890,8 +927,14 @@ export class McpServer {
           },
           serverInfo: {
             name: SERVER_NAME,
+            title: SERVER_TITLE,
             version: VERSION,
+            websiteUrl: SERVER_WEBSITE_URL,
+            icons: [...SERVER_ICONS],
           },
+          // The chaining rule lives here, not in a tool description: it is
+          // about the order between tools, so no single tool can state it.
+          instructions: SERVER_INSTRUCTIONS,
         },
       };
     }

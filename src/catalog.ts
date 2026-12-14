@@ -41,8 +41,8 @@ export const MCP_RESOURCES: readonly McpResourceDefinition[] = [
   },
   {
     uri: "mbc://catalog/markets",
-    name: "Canonical Market & Outcome Catalog",
-    description: "Canonical market names and valid outcome identifiers for resolving and booking games.",
+    name: "Selection & Outcome Catalog",
+    description: "Selection keys, display names, and valid outcomes for resolving and booking games.",
     mimeType: "application/json",
   },
   {

@@ -52,6 +52,11 @@ test("initialize, tools/list, resources/list, and prompts/list work and enforce 
   });
   assert.equal(init.result.protocolVersion, "2025-06-18");
   assert.equal(init.result.serverInfo.name, "managebetcodes-mcp");
+  // The stdio client used to receive no guidance at all. The chaining rule is
+  // the one thing no per-tool description can carry, so it must be here.
+  assert.equal(typeof init.result.instructions, "string");
+  assert.ok(init.result.instructions.includes("several asks"));
+  assert.ok(init.result.instructions.includes("own tool call"));
 
   const notif = await mcp.handleMessage({
     jsonrpc: "2.0",
@@ -93,8 +98,34 @@ test("missing API key on paid tool returns actionable isError result", async () 
 
 test("tools/call maps split, convert_to_all, bulk_convert, and image view to /v1 routes", async (t) => {
   const api = await createMockApi((req) => {
-    if (req.url?.startsWith("/v1/view/image")) {
+    if (req.url?.startsWith("/v1/jobs/")) {
       return {
+        status: 200,
+        json: {
+          id: "job_test",
+          status: "done",
+          credits_used: 4,
+          results: [
+            {
+              source: { key: "sportybet", code: "7B9A2F" },
+              results: [
+                { target: { key: "1xng" }, success: true, code: "A1B2C" },
+              ],
+            },
+          ],
+        },
+      };
+    }
+    if (
+      req.url === "/v1/convert/all" ||
+      req.url === "/v1/convert/bulk"
+    ) {
+      return {
+        status: 202,
+        json: { success: true, job_id: "job_test", status: "queued" },
+      };
+    }
+    if (req.url?.startsWith("/v1/view/image")) {      return {
         status: 200,
         contentType: "image/png",
         headers: { "X-MBC-Credits-Charged": "2" },
@@ -194,6 +225,14 @@ test("tools/call maps split, convert_to_all, bulk_convert, and image view to /v1
   assert.equal(api.requests[0].body.pattern, "target_odds");
   assert.equal(api.requests[0].body.order, "by_start_time");
   assert.equal(api.requests[0].body.target_odds, 5.0);
+  // target_odds chooses its own count, and the API refuses a call carrying
+  // both. The package used to send its default count on every split, which
+  // would have made every target-odds split over stdio a refused two-ask call.
+  assert.equal(
+    "count" in api.requests[0].body,
+    false,
+    "a target_odds split must not send count",
+  );
 });
 
 test("tools/call posts feedback and reports zero credits", async (t) => {
@@ -356,4 +395,116 @@ test("mbc_get_usage says reset time unavailable for a daily payload without a re
     summary,
     /3 of 28 daily credits used \(25 left; reset time unavailable\)/,
   );
+});
+
+test("mbc_search_events omits markets by default and forwards include_markets when set", async (t) => {
+  const api = await createMockApi((req) => {
+    if (req.url === "/v1/events/search") {
+      return {
+        status: 200,
+        json: {
+          results: [
+            {
+              query: { q: "Arsenal vs Chelsea" },
+              events: [
+                {
+                  event_id: "sr:match:100",
+                  home: "Arsenal",
+                  away: "Chelsea",
+                },
+              ],
+            },
+          ],
+        },
+      };
+    }
+    return { status: 200, json: {} };
+  });
+  t.after(() => api.close());
+
+  const mcp = new McpServer({ apiKey: "mbc_live_test", baseUrl: api.baseUrl });
+  const defaultRes = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 34,
+    method: "tools/call",
+    params: {
+      name: "mbc_search_events",
+      arguments: {
+        bookmaker: "sportybet",
+        queries: [{ q: "Arsenal vs Chelsea" }],
+      },
+    },
+  });
+  assert.equal(defaultRes.result.isError, false);
+
+  const explicitRes = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 35,
+    method: "tools/call",
+    params: {
+      name: "mbc_search_events",
+      arguments: {
+        bookmaker: "sportybet",
+        queries: [{ q: "Arsenal vs Chelsea" }],
+        include_markets: true,
+      },
+    },
+  });
+  assert.equal(explicitRes.result.isError, false);
+
+  assert.equal(api.requests.length, 2);
+  assert.equal(api.requests[0].method, "POST");
+  assert.equal(api.requests[0].path, "/v1/events/search");
+  assert.equal(api.requests[0].body.include_markets, false);
+  assert.equal(api.requests[1].body.include_markets, true);
+});
+
+test("mbc_get_event_markets forwards view, market, q, and names_only", async (t) => {
+  const api = await createMockApi((req) => {
+    if (req.url.startsWith("/v1/events/sr%3Amatch%3A100/markets")) {
+      return {
+        status: 200,
+        json: {
+          event_id: "sr:match:100",
+          count: 1,
+          truncated: false,
+          keys: ["football:full:goals:result_3way:any"],
+          displays: ["1X2"],
+        },
+      };
+    }
+    return { status: 200, json: {} };
+  });
+  t.after(() => api.close());
+
+  const mcp = new McpServer({ apiKey: "mbc_live_test", baseUrl: api.baseUrl });
+  const res = await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 36,
+    method: "tools/call",
+    params: {
+      name: "mbc_get_event_markets",
+      arguments: {
+        bookmaker: "sportybet",
+        event_id: "sr:match:100",
+        view: "all",
+        market: ["football:full:goals:result_3way:any", "Over/Under"],
+        q: "shot",
+        names_only: true,
+      },
+    },
+  });
+  assert.equal(res.result.isError, false);
+  assert.match(res.result.content[0].text, /Found 1 markets/);
+
+  assert.equal(api.requests.length, 1);
+  const url = new URL(api.requests[0].path, "http://example.test");
+  assert.equal(url.searchParams.get("bookmaker"), "sportybet");
+  assert.equal(url.searchParams.get("view"), "all");
+  assert.deepEqual(url.searchParams.getAll("market"), [
+    "football:full:goals:result_3way:any",
+    "Over/Under",
+  ]);
+  assert.equal(url.searchParams.get("q"), "shot");
+  assert.equal(url.searchParams.get("names_only"), "true");
 });
